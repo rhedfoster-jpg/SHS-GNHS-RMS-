@@ -4,6 +4,9 @@ const readline = require('node:readline/promises'), { promisify } = require('nod
 const { DatabaseSync } = require('node:sqlite');
 const argon2 = promisify(crypto.argon2);
 const IDLE = 15 * 60e3;
+// Login page script: show/hide password, and clear anything the browser filled in
+const EYE = "const p=document.getElementById('pw'),b=document.getElementById('eye');b.addEventListener('click',()=>{const s=p.type==='password';p.type=s?'text':'password';b.setAttribute('aria-pressed',s);b.setAttribute('aria-label',s?'Hide password':'Show password');});addEventListener('pageshow',()=>document.querySelector('form').reset());";
+const EYE_HASH = crypto.createHash('sha256').update(EYE).digest('base64');
 
 const db = new DatabaseSync(process.env.RECORDS_DB || path.join(__dirname, 'records.sqlite'));
 db.exec(`CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE,
@@ -160,7 +163,7 @@ async function handle(req, res) {
 
   const nav = me ? `<a href="/">Home</a>${me.role === 'admin' ? '<a href="/accounts">Accounts</a><a href="/audit">Audit log</a>' : ''}<a href="/password">Password</a><form method="post" action="/logout">${csrf}<button>Log out</button></form>` : '';
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'" });
+    'Content-Security-Policy': `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'; script-src 'sha256-${EYE_HASH}'` });
   if (page === 'login') {
     const logo = fs.existsSync(path.join(__dirname, 'logo.png')) ? `<img alt="School seal" width="200" src="data:image/png;base64,${fs.readFileSync(path.join(__dirname, 'logo.png')).toString('base64')}">` : '';
     return res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Log in - Record Management System</title>
@@ -169,10 +172,10 @@ async function handle(req, res) {
 label{display:block;text-align:left;margin:18px 0 0;font-weight:600;color:#163d28}input{width:100%;margin-top:8px;padding:15px;font:inherit;border:1px solid #c9d3df;border-radius:9px;background:#f8fafc}
 button{width:100%;margin-top:28px;padding:16px;font:inherit;font-weight:700;color:#fff;background:#17663a;border:0;border-radius:9px;cursor:pointer}.msg{background:#fff2c2;color:#5c4400;padding:10px;border-radius:8px}</style>
 <div class="card">${logo}<div style="flex:1;min-width:250px"><h1>Record Management System</h1><p style="font-weight:700;color:#163d28">GALLANOSA NATIONAL HIGH SCHOOL<br>SAN PEDRO, IROSIN, SORSOGON</p><p>Sign in to access your records.</p>${msg ? `<p class="msg">${esc(msg)}</p>` : ''}
-<form method="post" action="/login"><input type="hidden" name="csrf" value="${s.csrf}"><label>Email address<input type="email" name="email" autocomplete="username" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px"><input type="checkbox" name="agree" value="yes" required style="width:20px;height:20px;margin:0;flex:none"><span>I have read the Data Privacy Notice below and I agree to proceed.</span></label>
+<form method="post" action="/login" autocomplete="off"><input type="hidden" name="csrf" value="${s.csrf}"><label>Email address<input type="email" name="email" autocomplete="off" required></label><label>Password<span style="position:relative;display:block"><input id="pw" type="password" name="password" autocomplete="new-password" required style="padding-right:56px"><button type="button" id="eye" aria-label="Show password" aria-pressed="false" style="position:absolute;right:8px;top:14px;width:44px;margin:0;padding:8px;background:none;color:#17663a"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label><label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:14px"><input type="checkbox" name="agree" value="yes" required style="width:20px;height:20px;margin:0;flex:none"><span>I have read the Data Privacy Notice below and I agree to proceed.</span></label>
 <details style="text-align:left;font-size:14px;margin-top:10px"><summary style="cursor:pointer;color:#17663a">Data Privacy Notice (RA 10173)</summary><p>Under the Data Privacy Act of 2012 (Republic Act No. 10173), Gallanosa National High School collects and processes your personal information, including your records and uploaded documents, for personnel records management and school reporting. Only you and authorized administrators may access your records in this system. You may ask to see or correct your information, or raise a privacy concern, through the school administration or its Data Protection Officer.</p></details>
 <button>Log in</button></form>
-<details style="margin-top:16px"><summary style="cursor:pointer;color:#17663a">Forgot password?</summary><p>Please ask the school Admin to reset your password. You will receive a temporary password and set a new one when you log in.</p></details></div></div>`);
+<details style="margin-top:16px"><summary style="cursor:pointer;color:#17663a">Forgot password?</summary><p>Please ask the school Admin to reset your password. You will receive a temporary password and set a new one when you log in.</p></details></div></div><script>${EYE}</script>`);
   }
   if (me && ['accounts', 'audit'].includes(page)) {
     const mods = require('./modules'), item = (href, label, on) => `<a class="navitem ${on ? 'active' : ''}" href="${href}" style="text-decoration:none"><span>${label}</span></a>`;
